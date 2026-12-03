@@ -4,7 +4,7 @@
  */
 
 import { DEMO_EVENTS, DEMO_RESULT } from "../data/demo-script.js";
-import { cancelRun, fetchRunEvents, fetchRunStatus, startVerifyRun } from "./api.js";
+import { cancelRun, fetchRunEvents, fetchRunStatus, runVerifySync, startVerifyRun } from "./api.js";
 import { buildMemoryFlowEvents, expandEventWithSubAgents } from "./normalizer.js";
 import { replayEventsAt } from "./replay.js";
 
@@ -55,6 +55,30 @@ export function createRunner({ store, onRunFinished }) {
       ],
       counter
     );
+
+    // Vercel serverless freezes background threads after /api/verify/start returns;
+    // use synchronous /api/verify on *.vercel.app hosts so live runs complete reliably.
+    if (window.location.hostname.endsWith(".vercel.app")) {
+      try {
+        const out = await runVerifySync({ text, inputType, cacheMode, forceRecheck, file });
+        if (abortFlag) return;
+        const evs = Array.isArray(out.events) ? out.events : [];
+        if (evs.length) counter = appendEventsToStore(evs, counter);
+        counter = appendEventsToStore(buildMemoryFlowEvents(out), counter);
+        store.setState({
+          runId: out.run_id || "",
+          runStatus: "completed",
+          endedAt: Date.now(),
+          result: out,
+          activeEdges: new Set(),
+        });
+        if (onRunFinished) onRunFinished(out, "completed");
+      } catch (err) {
+        appendEventsToStore([{ agent: "System", status: "failed", message: err.message || "Verify failed", data: {} }], counter);
+        store.setState({ runStatus: "failed", endedAt: Date.now() });
+      }
+      return;
+    }
 
     let runId = "";
     try {

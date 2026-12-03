@@ -15,6 +15,19 @@ export async function startVerifyRun({ text, inputType, cacheMode, forceRecheck,
   return res.json();
 }
 
+export async function runVerifySync({ text, inputType, cacheMode, forceRecheck, file }) {
+  const body = new FormData();
+  body.append("text", text);
+  body.append("input_type", inputType);
+  body.append("cache_mode", cacheMode);
+  body.append("force_live_recheck", forceRecheck ? "1" : "0");
+  if (file) body.append("file", file);
+
+  const res = await fetch("/api/verify", { method: "POST", body });
+  if (!res.ok) throw new Error(`Verify failed (${res.status})`);
+  return res.json();
+}
+
 export async function fetchRunEvents(runId) {
   const res = await fetch(`/api/runs/${encodeURIComponent(runId)}/events`);
   if (!res.ok) throw new Error(`Events failed (${res.status})`);

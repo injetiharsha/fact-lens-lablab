@@ -1,5 +1,5 @@
 .venv
-data
+/data
 docs
 tests
 scripts
