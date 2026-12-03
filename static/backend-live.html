@@ -4,57 +4,61 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FactLens Backend Live Trace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/workflow/styles/tokens.css">
   <style>
-    :root{--bg:#050505;--panel:#0d0d0d;--line:#2a2a2a;--ink:#f4f4f4;--muted:#bdbdbd;--ok:#8dffb0;--warn:#ffd58a;--bad:#ffb0b0;--run:#9fdfff}
-    *{box-sizing:border-box}
-    body{margin:0;background:var(--bg);color:var(--ink);font-family:Consolas,monospace;overflow-x:hidden}
-    .wrap{width:100vw;max-width:none;margin:0;padding:8px}
-    .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
-    .top h1{font:700 22px/1.2 "Segoe UI",Arial;margin:0}
-    .top a{color:#9fdfff;text-decoration:none}
-    .top .links{display:flex;gap:10px;align-items:center}
-    .grid{display:grid;grid-template-columns:minmax(300px,340px) minmax(0,1fr);gap:10px;align-items:start}
-    .panel{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px;min-width:0}
-    .panel h2{margin:0 0 8px;font:700 14px "Segoe UI",Arial}
-    .field{display:grid;gap:6px;margin-bottom:8px}
-    label{font-size:12px;color:var(--muted)}
-    textarea,input,select{width:100%;background:#070707;color:#fff;border:1px solid #333;border-radius:8px;padding:8px;font:12px Consolas,monospace}
+    html,body{overflow:auto;height:auto;}
+    .wrap{width:100%;max-width:1680px;margin:0 auto;padding:14px 16px;}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;padding:10px 14px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-panel);}
+    .top h1{font:700 17px/1.2 var(--font-sans);margin:0;color:var(--ink-primary);}
+    .top .links{display:flex;gap:8px;align-items:center;}
+    .top a{border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--bg-card);color:var(--ink-primary);padding:6px 10px;font:700 11px var(--font-mono);text-decoration:none;text-transform:uppercase;}
+    .top a:hover{border-color:var(--accent-blue);}
+    .grid{display:grid;grid-template-columns:minmax(310px,350px) minmax(0,1fr);gap:12px;align-items:start}
+    .panel{border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-panel);padding:14px;min-width:0}
+    .panel h2{margin:0 0 10px;font:700 13px var(--font-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-secondary)}
+    .field{display:grid;gap:6px;margin-bottom:10px}
+    label{font:11px var(--font-mono);color:var(--ink-muted)}
+    textarea,input,select{width:100%;background:var(--bg-input);color:var(--ink-primary);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:8px 9px;font:12px var(--font-mono)}
     .row{display:flex;gap:8px;min-width:0}
-    button{background:#121212;color:#fff;border:1px solid #333;border-radius:8px;padding:8px 10px;cursor:pointer;font:700 12px Consolas}
-    button.primary{background:#fff;color:#000}
-    .badge{display:inline-block;border:1px solid #444;border-radius:999px;padding:2px 8px;font-size:11px}
-    .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)} .run{color:var(--run)}
-    .meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
-    .box{border:1px solid #2c2c2c;border-radius:10px;background:#050505;padding:8px;min-height:48px}
-    .log{height:360px;overflow:auto;border:1px solid #2c2c2c;border-radius:10px;background:#050505;padding:8px;font-size:12px;line-height:1.45}
+    button{background:var(--bg-card);color:var(--ink-primary);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:8px 12px;cursor:pointer;font:700 11px var(--font-mono);text-transform:uppercase}
+    button:hover{border-color:var(--accent-blue);}
+    button.primary{background:var(--ink-primary);color:var(--bg-app);border-color:var(--ink-primary)}
+    .badge{display:inline-block;border:1px solid var(--border-strong);border-radius:999px;padding:2px 8px;font:11px var(--font-mono);background:var(--bg-card)}
+    .ok{color:var(--accent-green)} .warn{color:var(--accent-amber)} .bad{color:var(--accent-red)} .run{color:var(--accent-cyan)}
+    .meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+    .box{border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-card);padding:10px;min-height:48px}
+    .log{height:360px;overflow:auto;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-input);padding:10px;font:12px/1.45 var(--font-mono)}
     .logline{margin-bottom:6px}
     .logline b{color:#fff}
-    .event-card{border:1px solid #2f2f2f;border-left:4px solid #4c9bff;border-radius:8px;background:#0a0a0a;padding:6px 8px}
-    .event-card .agent{font-weight:700;color:#fff}
-    .event-card .meta{margin-top:3px;color:#bdbdbd;display:block}
-    .event-card.ok{border-left-color:#46c37b}
-    .event-card.run{border-left-color:#53b6ff}
-    .event-card.warn{border-left-color:#d3a562}
-    .event-card.bad{border-left-color:#db6e6e}
-    .json{height:330px;overflow:auto;border:1px solid #2c2c2c;border-radius:10px;background:#050505;padding:8px;font-size:12px;white-space:pre-wrap}
+    .event-card{border:1px solid var(--border-subtle);border-left:4px solid var(--accent-blue);border-radius:var(--radius-sm);background:var(--bg-card);padding:7px 9px}
+    .event-card .agent{font-weight:700;color:var(--ink-primary)}
+    .event-card .meta{margin-top:3px;color:var(--ink-muted);display:block}
+    .event-card.ok{border-left-color:var(--accent-green)}
+    .event-card.run{border-left-color:var(--accent-cyan)}
+    .event-card.warn{border-left-color:var(--accent-amber)}
+    .event-card.bad{border-left-color:var(--accent-red)}
+    .json{height:330px;overflow:auto;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-input);padding:10px;font:12px var(--font-mono);white-space:pre-wrap;color:#a8ffbe}
     @media (max-width: 980px){
       .grid{grid-template-columns:1fr}
     }
-    table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
-    th,td{border-bottom:1px solid #262626;padding:6px;vertical-align:top;text-align:left}
-    th{color:#cfcfcf}
+    table{width:100%;border-collapse:collapse;font:12px var(--font-mono);table-layout:fixed}
+    th,td{border-bottom:1px solid var(--border-subtle);padding:7px 6px;vertical-align:top;text-align:left}
+    th{color:var(--ink-secondary)}
     td pre{margin:0;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
-    .raw-toggle summary{cursor:pointer;color:#9fdfff}
+    .raw-toggle summary{cursor:pointer;color:var(--accent-cyan)}
     .raw-toggle[open] summary{color:#fff}
-    .raw-preview{color:#bcbcbc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+    .raw-preview{color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
     .raw-toggle pre{max-height:220px;overflow:auto;margin-top:6px}
-    .msg-cell{white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;color:#e5e5e5}
-    tr.agent-intake td{background:#0a1320}
-    tr.agent-retrieval td{background:#091a12}
-    tr.agent-scoring td{background:#1a1408}
-    tr.agent-decision td{background:#130a18}
-    tr.agent-system td{background:#121212}
-    tr.agent-sub td{background:#0e0e0e}
+    .msg-cell{white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;color:var(--ink-secondary)}
+    tr.agent-intake td{background:rgba(110,168,255,.06)}
+    tr.agent-retrieval td{background:rgba(104,217,179,.06)}
+    tr.agent-scoring td{background:rgba(242,184,75,.06)}
+    tr.agent-decision td{background:rgba(199,156,255,.06)}
+    tr.agent-system td{background:rgba(255,255,255,.02)}
+    tr.agent-sub td{background:rgba(255,255,255,.01)}
   </style>
 </head>
 <body>
@@ -84,8 +88,9 @@
         <div class="field">
           <label>Cache</label>
           <select id="cacheMode">
-            <option value="off">off</option>
-            <option value="on">on</option>
+            <option value="auto" selected>Auto</option>
+            <option value="off">Off (Live)</option>
+            <option value="update">Refresh</option>
           </select>
         </div>
         <div class="row">

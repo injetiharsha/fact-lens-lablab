@@ -49,7 +49,7 @@ class IntakeAgent(BaseAgent):
 
     def _llm_intake(self, raw_text: str) -> Dict:
         prompt = (f"Extract one factual claim and queries. Return JSON only.\nInput: {raw_text[:4000]}")
-        return generate_gemini_json(prompt, "GEMINI_INTAKE_MODEL", "gemini-2.5-flash")
+        return generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
 
 class DomainRouterAgent(BaseAgent):
     def process(self, event_data: Dict):
@@ -113,7 +113,7 @@ class StatComparatorAgent(BaseAgent):
             f"Claim: {claim}\n"
             f"Evidence: {evidence_text}"
         )
-        llm = generate_gemini_json(prompt, "GEMINI_MODERATOR_MODEL", "gemini-2.5-flash")
+        llm = generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
         
         verdict = normalize_text(str(llm.get("verdict") or "insufficient_evidence")).lower()
         report = AgentReport(
@@ -132,7 +132,7 @@ class ModeratorAgent(BaseAgent):
         
         # Determine verdict based on evidence and LLM
         prompt = f"Moderator verdict. JSON only.\nClaim: {claim}\nReports: {reports}\nSources: {compact_sources_for_prompt(sources)}"
-        llm = generate_gemini_json(prompt, "GEMINI_MODERATOR_MODEL", "gemini-2.5-pro")
+        llm = generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
         
         verdict = normalize_text(str(llm.get("verdict") or "needs_review")).lower()
         report = AgentReport(

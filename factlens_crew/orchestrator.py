@@ -59,8 +59,8 @@ def _load_env_file_once() -> None:
             continue
         key, value = line.split("=", 1)
         key = key.strip()
-        value = value.strip()
-        if key and key not in os.environ:
+        value = value.strip().strip('"').strip("'")
+        if key and value:
             os.environ[key] = value
     _ENV_LOADED = True
 
@@ -678,12 +678,12 @@ class FactLensCrewWorkflow:
             if ew < 0.10:
                 rejected["low_score"] += 1
                 continue
-            source.credibility = int(round(max(0.0, min(1.0, ew)) * 100))
+            source.extract_score = round(max(0.0, min(1.0, ew)), 4)
             weighted.append(source)
 
         rho = rejected["duplicate_penalty"] / max(1, len(unique))
         trust_t = ((sum(raw_scores) / max(1, len(raw_scores))) * (1 - rho)) * 100.0
-        weighted.sort(key=lambda item: item.credibility, reverse=True)
+        weighted.sort(key=lambda item: (item.extract_score, item.credibility), reverse=True)
         avg = int(sum(source.credibility for source in weighted) / len(weighted)) if weighted else 0
         trusted_count = sum(1 for source in weighted if source.source_type in {"trusted", "reference"} and source.credibility >= 60)
         diversity = len({root_domain(source.url) for source in weighted})
@@ -744,11 +744,12 @@ class FactLensCrewWorkflow:
         prompt = (
             "You are Numeric Comparator Agent. Compare claim against evidence snippets. "
             "No assumptions. No external knowledge. "
+            "Strict rule: if the claim specifies a year, rank, number, or completion status (e.g. 'passed' vs 'introduced/tabled/pending') that contradicts the evidence, return 'refuted' — never 'supported'. "
             "Return JSON keys only: verdict, confidence, rationale, extracted_assertions.\n"
             "Allowed verdict: supported, refuted, insufficient_evidence.\n\n"
             f"Claim:\n{claim}\n\nEvidence:\n{evidence_text}"
         )
-        llm = generate_gemini_json(prompt, "GEMINI_MODERATOR_MODEL", "gemini-2.5-flash")
+        llm = generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
         verdict = normalize_text(str(llm.get("verdict") or "insufficient_evidence")).lower()
         if verdict not in {"supported", "refuted", "insufficient_evidence"}:
             verdict = "insufficient_evidence"
@@ -834,6 +835,8 @@ class FactLensCrewWorkflow:
         has_contradiction = any(token in finding.lower() for finding in skeptic.findings for token in ("contradiction", "refute", "conflict"))
         if self.state.retry_count >= 1:
             return False
+        if verdict in {"supported", "refuted"} and skeptic.confidence >= 85:
+            return False
         if verdict in {"needs_review", "insufficient_evidence"} and moderator.confidence < float(
             os.getenv("FACTLENS_VERIFIER_TRIGGER_CONFIDENCE_GATE", "65")
         ):
@@ -873,7 +876,7 @@ class FactLensCrewWorkflow:
         return {
             "run_id": self.run_id,
             "session_id": self.session_id,
-            "framework": "LangChain",
+            "framework": "LangGraph",
             "verdict": verdict,
             "confidence": confidence,
             "agent_reports": [report.to_dict() for report in agent_reports],
@@ -1218,6 +1221,12 @@ class FactLensCrewWorkflow:
                 final_conf = min(final_conf, 45 if verdict == "insufficient_evidence" else 0)
             self.state.final_verdict = verdict
             self.state.confidence_score = float(final_conf)
+            if verdict in {"supported", "refuted"}:
+                target_stance = "supporting" if verdict == "supported" else "contradicting"
+                for src in self.state.audited_evidence_pool:
+                    if str(src.stance_hint or "neutral").lower() == "neutral":
+                        if src.source_type in {"trusted", "reference"} or src.credibility >= 60:
+                            src.stance_hint = target_stance
             self.state.the_turn = self._explainer_agent(claim, reports, moderator_report)
             self.change_log = self.memory.build_change_log(
                 run_id=self.run_id,
@@ -1401,7 +1410,7 @@ class FactLensCrewWorkflow:
             "Allowed values: statistical, breaking_news, general.\n\n"
             f"Claim: {claim}"
         )
-        row = generate_gemini_json(prompt, "GEMINI_INTAKE_MODEL", "gemini-2.5-flash")
+        row = generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
         claim_type = normalize_text(str(row.get("claim_type") or "")).lower()
         if claim_type in {"statistical", "breaking_news", "general"}:
             return claim_type
@@ -1416,7 +1425,7 @@ class FactLensCrewWorkflow:
             "Return JSON with keys: claim string, checkable boolean, topic string.\n\n"
             f"Input:\n{raw_text[:4000]}"
         )
-        return generate_gemini_json(prompt, "GEMINI_INTAKE_MODEL", "gemini-2.5-flash")
+        return generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
 
     @staticmethod
     def _llm_skeptic(claim: str, sources: List[EvidenceItem]) -> Dict[str, Any]:
@@ -1428,7 +1437,7 @@ class FactLensCrewWorkflow:
             "You are the Skeptic Agent. Challenge the evidence without inventing facts. "
             "Every objection must be grounded in the cited source snippets or explicitly say it is unresolved.\n"
             "Return JSON with keys: summary string, confidence integer, findings array of concise strings.\n\n"
-            f"Claim: {claim}\n\nSources:\n{compact_sources_for_prompt(sources)}"
+            f"Claim: {claim}\n\nSources:\n{compact_sources_for_prompt(sources, limit=6)}"
         )
         return generate_featherless_json(
             prompt,
@@ -1461,4 +1470,4 @@ class FactLensCrewWorkflow:
             )
             if heavy:
                 return heavy
-        return generate_gemini_json(prompt, "GEMINI_MODERATOR_MODEL", "gemini-2.5-flash")
+        return generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")

@@ -38,6 +38,12 @@ TRUSTED_DOMAINS = (
     "science.org",
     "reuters.com",
     "apnews.com",
+    "prsindia.org",
+    "gov.in",
+    "nic.in",
+    "bbc.com",
+    "thehindu.com",
+    "indianexpress.com",
 )
 BAD_DOMAIN_HINTS = (
     "twitter.com",
@@ -469,7 +475,7 @@ def classify_claim_domain(claim: str) -> str:
         "Return JSON only with key domain.\n\n"
         f"Claim: {claim}"
     )
-    llm = generate_gemini_json(prompt, "GEMINI_INTAKE_MODEL", "gemini-2.5-flash")
+    llm = generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
     domain = normalize_text(str(llm.get("domain") or "")).lower()
     if domain in {"economy", "population", "health", "politics", "science", "general"}:
         return domain
@@ -576,7 +582,7 @@ def _llm_query_plan(claim: str, domain: str) -> List[str]:
         "Return JSON only with these exact keys and string values.\n\n"
         f"Claim: {claim}\nDomain hint: {domain}"
     )
-    out = generate_gemini_json(prompt, "GEMINI_INTAKE_MODEL", "gemini-2.5-flash")
+    out = generate_gemini_json(prompt, "GEMINI_MODEL", "gemini-3-flash-preview")
     keys = [
         "original_query",
         "primary_source_query",
@@ -672,7 +678,7 @@ def _translate_claim_to_english(claim: str) -> str:
 
     project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
     location = os.getenv("GOOGLE_CLOUD_LOCATION", "").strip()
-    model = os.getenv("GEMINI_TRANSLATE_MODEL", os.getenv("GEMINI_SEARCH_MODEL", "gemini-2.5-flash")).strip() or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", os.getenv("GEMINI_SEARCH_MODEL", "gemini-3-flash-preview")).strip() or "gemini-3-flash-preview"
     if not project or not location:
         _TRANSLATION_CACHE[claim] = ""
         return ""
@@ -926,10 +932,14 @@ def offline_fallback_message() -> str:
 def search_primary_sources(query: str, max_results: int = 5) -> List[EvidenceItem]:
     facts = extract_claim_facts(query)
     intent = facts.get("intent_query") or ""
-    trusted_query = (
-        f"{query} {intent} "
-        "site:gov OR site:edu OR site:who.int OR site:nasa.gov OR site:worldbank.org OR site:imf.org OR site:oecd.org"
-    )
+    domain = classify_claim_domain(query)
+    if domain in {"economics", "finance"}:
+        site_filter = "site:worldbank.org OR site:imf.org OR site:oecd.org OR site:gov OR site:gov.in"
+    elif domain in {"science", "health"}:
+        site_filter = "site:nasa.gov OR site:who.int OR site:nih.gov OR site:nature.com OR site:edu"
+    else:
+        site_filter = "site:gov OR site:gov.in OR site:prsindia.org OR site:pib.gov.in OR site:reuters.com OR site:bbc.com"
+    trusted_query = f"{query} {intent} ({site_filter})"
     rows = _safe_search_web(trusted_query, max_results=max_results)
     trusted = [row for row in rows if row.source_type in {"trusted", "reference"}]
     return trusted or rows[:max_results]
@@ -1018,7 +1028,7 @@ def _search_gemini_grounding(query: str, max_results: int = 5) -> List[EvidenceI
     )
     try:
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel(os.getenv("GEMINI_SEARCH_MODEL", "gemini-1.5-flash"))
+        model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", os.getenv("GEMINI_SEARCH_MODEL", "gemini-3-flash-preview")))
         timeout_s = int(os.getenv("GEMINI_CALL_TIMEOUT_SECONDS", "20"))
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(model.generate_content, prompt)
@@ -1055,7 +1065,7 @@ def _search_vertex_grounding(query: str, max_results: int = 5) -> List[EvidenceI
         return []
     project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
     location = os.getenv("GOOGLE_CLOUD_LOCATION", "").strip()
-    model = os.getenv("GEMINI_SEARCH_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", os.getenv("GEMINI_SEARCH_MODEL", "gemini-3-flash-preview")).strip() or "gemini-3-flash-preview"
     if not project or not location:
         return []
 
